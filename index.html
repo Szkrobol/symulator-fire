@@ -3,44 +3,417 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Symulator FIRE</title>
-<meta name="description" content="Kiedy osiągnę niezależność: kapitał, wpłaty, inflacja, podatek Belki, IKE/IKZE, wypłata 4%.">
+<title>Symulator FIRE — kiedy kapitał pokryje Twoje wydatki</title>
+<meta name="description" content="Policz, kiedy kapitał pokryje wydatki: projekcja rok po roku z inflacją, podatek Belki, IKE/IKZE, scenariusze, Monte Carlo i faza wypłaty. Bez konta, dane zostają w przeglądarce.">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f8cff'/%3E%3Cpath d='M16 6l7 10-7 10-7-10z' fill='%230b0f14'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/theme.css">
+<link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
-<main class="wrap">
-  <header class="hero">
-    <div class="brand"><span class="mark">TS</span> Szkrobol · projekt</div>
-    <h1>Symulator FIRE</h1>
-    <p class="lead">Kiedy osiągnę niezależność: kapitał, wpłaty, inflacja, podatek Belki, IKE/IKZE, wypłata 4%.</p>
-    <div class="badges">
-      <span class="badge wip">w budowie</span>
-      <span class="badge">bez zależności od Base44</span>
-      <span class="badge">GitHub Pages</span>
-      <span class="badge">MIT</span>
-    </div>
-  </header>
+<a class="skip" href="#main">Przejdź do treści</a>
 
-  <section class="card">
-    <h2>Co tu będzie</h2>
-    <p>To jest szkielet repozytorium. Aplikacja powstaje w sesji-orchestratorze, zgodnie z briefem i kryteriami akceptacji.</p>
-    <h3>Dokumenty</h3>
-    <ul>
-      <li><a href="https://github.com/Szkrobol/symulator-fire/blob/main/BRIEF.md">BRIEF.md</a> — zakres, ekrany, kryteria akceptacji</li>
-      <li><a href="https://github.com/Szkrobol/symulator-fire/blob/main/README.md">README.md</a> — jak uruchomić i wdrożyć</li>
-      <li><a href="https://github.com/Szkrobol/symulator-fire/issues/1">Issue #1</a> — zadanie orchestratora</li>
-    </ul>
-    <div class="btn-row">
-      <a class="btn primary" href="https://github.com/Szkrobol/symulator-fire">Repozytorium</a>
-      <a class="btn" href="https://github.com/Szkrobol/symulator-fire/blob/main/BRIEF.md">Brief</a>
+<header class="app-head">
+  <div class="brand"><span class="mark">TS</span> Szkrobol · narzędzie</div>
+  <h1>Symulator FIRE</h1>
+  <p class="lead">Kiedy kapitał pokryje Twoje wydatki. Projekcja rok po roku z inflacją, podatkiem od zysku, IKE/IKZE, scenariuszami i fazą wypłaty. Liczy realnie, nie motywacyjnie.</p>
+</header>
+
+<div class="kpis" id="kpis" aria-live="polite" aria-atomic="false">
+  <div class="kpi">
+    <span class="kpi-label">Rok celu</span>
+    <strong class="kpi-value" id="kpi-rok">—</strong>
+    <span class="kpi-note" id="kpi-rok-note">kapitał pokrywa wydatki</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Brakuje / mies.</span>
+    <strong class="kpi-value" id="kpi-brakuje">—</strong>
+    <span class="kpi-note">żeby zdążyć w horyzoncie</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Kapitał realnie</span>
+    <strong class="kpi-value" id="kpi-kapital">—</strong>
+    <span class="kpi-note" id="kpi-kapital-note">w dzisiejszych złotych</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Podatek od zysku</span>
+    <strong class="kpi-value" id="kpi-podatek">—</strong>
+    <span class="kpi-note" id="kpi-podatek-note">—</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Szansa (Monte Carlo)</span>
+    <strong class="kpi-value" id="kpi-szansa">—</strong>
+    <span class="kpi-note" id="kpi-szansa-note">1000 ścieżek</span>
+  </div>
+</div>
+
+<nav class="tabs" role="tablist" aria-label="Widoki symulatora">
+  <button class="tab" role="tab" id="tab-panel" aria-controls="view-panel" aria-selected="true" data-view="panel">Panel</button>
+  <button class="tab" role="tab" id="tab-projekcja" aria-controls="view-projekcja" aria-selected="false" data-view="projekcja" tabindex="-1">Projekcja</button>
+  <button class="tab" role="tab" id="tab-scenariusze" aria-controls="view-scenariusze" aria-selected="false" data-view="scenariusze" tabindex="-1">Scenariusze</button>
+  <button class="tab" role="tab" id="tab-wyplata" aria-controls="view-wyplata" aria-selected="false" data-view="wyplata" tabindex="-1">Wypłata</button>
+</nav>
+
+<main id="main">
+  <!-- ============ PANEL ============ -->
+  <section class="view" id="view-panel" role="tabpanel" aria-labelledby="tab-panel" tabindex="0">
+    <div class="cols">
+      <div class="card">
+        <h2>Twoje dane</h2>
+        <div class="fields">
+          <div class="field">
+            <label for="in-capitalStart">Kapitał startowy</label>
+            <div class="input-row">
+              <input id="in-capitalStart" type="number" inputmode="decimal" min="0" max="100000000" step="1000" value="50000">
+              <span class="unit">zł</span>
+            </div>
+            <input id="sl-capitalStart" class="slider" type="range" min="0" max="2000000" step="5000" value="50000" aria-label="Kapitał startowy — suwak">
+          </div>
+
+          <div class="field">
+            <label for="in-monthly">Wpłata miesięczna</label>
+            <div class="input-row">
+              <input id="in-monthly" type="number" inputmode="decimal" min="0" max="100000" step="100" value="3000">
+              <span class="unit">zł</span>
+            </div>
+            <input id="sl-monthly" class="slider" type="range" min="0" max="20000" step="100" value="3000" aria-label="Wpłata miesięczna — suwak">
+          </div>
+
+          <div class="field">
+            <label for="in-monthlyGrowth">Roczny wzrost wpłaty</label>
+            <div class="input-row">
+              <input id="in-monthlyGrowth" type="number" inputmode="decimal" min="0" max="20" step="0.5" value="3">
+              <span class="unit">%</span>
+            </div>
+            <p class="hint">Wpłata rośnie płynnie, np. razem z podwyżkami.</p>
+          </div>
+
+          <div class="field">
+            <label for="in-years">Horyzont</label>
+            <div class="input-row">
+              <input id="in-years" type="number" inputmode="numeric" min="1" max="60" step="1" value="25">
+              <span class="unit">lat</span>
+            </div>
+            <input id="sl-years" class="slider" type="range" min="1" max="60" step="1" value="25" aria-label="Horyzont w latach — suwak">
+          </div>
+
+          <div class="field">
+            <label for="in-returnMode">Stopa zwrotu podana jako</label>
+            <select id="in-returnMode">
+              <option value="nominal" selected>nominalna (przed inflacją)</option>
+              <option value="real">realna (po inflacji)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="in-annualReturn">Oczekiwana stopa zwrotu</label>
+            <div class="input-row">
+              <input id="in-annualReturn" type="number" inputmode="decimal" min="-5" max="30" step="0.25" value="6">
+              <span class="unit">% / rok</span>
+            </div>
+            <input id="sl-annualReturn" class="slider" type="range" min="-5" max="20" step="0.25" value="6" aria-label="Oczekiwana stopa zwrotu — suwak">
+          </div>
+
+          <div class="field">
+            <label for="in-inflation">Inflacja</label>
+            <div class="input-row">
+              <input id="in-inflation" type="number" inputmode="decimal" min="-2" max="20" step="0.25" value="2.5">
+              <span class="unit">% / rok</span>
+            </div>
+            <input id="sl-inflation" class="slider" type="range" min="-2" max="12" step="0.25" value="2.5" aria-label="Inflacja — suwak">
+          </div>
+
+          <div class="field">
+            <label for="in-taxMode">Podatek od zysków</label>
+            <select id="in-taxMode">
+              <option value="belka" selected>Belka 19% (zwykłe konto)</option>
+              <option value="ike">IKE — bez podatku w limicie</option>
+              <option value="ikze">IKZE — 10% przy wypłacie</option>
+              <option value="none">bez podatku</option>
+            </select>
+          </div>
+
+          <div class="field" id="field-limit" hidden>
+            <label for="in-annualLimit">Roczny limit wpłat (IKE/IKZE)</label>
+            <div class="input-row">
+              <input id="in-annualLimit" type="number" inputmode="decimal" min="0" max="1000000" step="100" value="28260">
+              <span class="unit">zł</span>
+            </div>
+            <p class="hint">Domyślnie limit 2026: IKE 28 260 zł, IKZE 11 304 zł. Sprawdź rok, którego dotyczy plan.</p>
+          </div>
+
+          <div class="field">
+            <label for="in-expensesToday">Wydatki miesięczne dziś</label>
+            <div class="input-row">
+              <input id="in-expensesToday" type="number" inputmode="decimal" min="0" max="200000" step="100" value="4000">
+              <span class="unit">zł</span>
+            </div>
+            <p class="hint">Punkt odniesienia: ile lat wydatków kryje kapitał.</p>
+          </div>
+
+          <div class="field">
+            <label for="in-targetExpenses">Docelowe wydatki miesięczne</label>
+            <div class="input-row">
+              <input id="in-targetExpenses" type="number" inputmode="decimal" min="0" max="200000" step="100" value="4000">
+              <span class="unit">zł dziś</span>
+            </div>
+            <input id="sl-targetExpenses" class="slider" type="range" min="0" max="30000" step="100" value="4000" aria-label="Docelowe wydatki miesięczne — suwak">
+          </div>
+
+          <div class="field">
+            <label for="in-swr">Bezpieczna stopa wypłaty</label>
+            <div class="input-row">
+              <input id="in-swr" type="number" inputmode="decimal" min="0.5" max="12" step="0.1" value="4">
+              <span class="unit">% / rok</span>
+            </div>
+            <input id="sl-swr" class="slider" type="range" min="1" max="10" step="0.1" value="4" aria-label="Bezpieczna stopa wypłaty — suwak">
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn" id="btn-reset" type="button">Przywróć domyślne</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Wynik na żywo</h2>
+        <div class="result" id="result-live">
+          <p id="result-sentence">Liczę…</p>
+        </div>
+        <div class="chart-box">
+          <canvas id="chart-panel" height="260" role="img" aria-label="Wykres kapitału w czasie: nominalnie i realnie"></canvas>
+        </div>
+        <ul class="legend" id="legend-panel">
+          <li><span class="dot" style="background: var(--chart-1)"></span>Kapitał nominalnie</li>
+          <li><span class="dot" style="background: var(--chart-2)"></span>Kapitał realnie (po inflacji)</li>
+          <li><span class="dot" style="background: var(--chart-3)"></span>Wpłacone</li>
+        </ul>
+        <p class="hint">Przerywana linia to kapitał potrzebny do celu. Przeciągnij palcem lub myszą po wykresie, żeby zobaczyć wartości wybranego roku.</p>
+      </div>
     </div>
   </section>
 
-  <footer>
-    <span>Tymoteusz Szkrobol · 11.12.2026</span>
-    <span>Działa bez Base44: statyczny hosting, zero encji i backendów.</span>
-  </footer>
+  <!-- ============ PROJEKCJA ============ -->
+  <section class="view" id="view-projekcja" role="tabpanel" aria-labelledby="tab-projekcja" tabindex="0" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>Projekcja rok po roku</h2>
+        <div class="btn-row tight">
+          <button class="btn" id="btn-csv" type="button">Eksport CSV</button>
+          <button class="btn" id="btn-png" type="button">Wykres PNG</button>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="chart-projekcja" height="300" role="img" aria-label="Wykres projekcji: kapitał nominalny, realny i wpłaty"></canvas>
+      </div>
+      <ul class="legend">
+        <li><span class="dot" style="background: var(--chart-1)"></span>Nominalnie</li>
+        <li><span class="dot" style="background: var(--chart-2)"></span>Realnie</li>
+        <li><span class="dot" style="background: var(--chart-3)"></span>Wpłacone</li>
+        <li><span class="dot" style="background: var(--warn)"></span>Cel (kapitał potrzebny)</li>
+      </ul>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabela projekcji rok po roku">
+        <table id="table-projekcja">
+          <caption>Tabela projekcji. Wartości nominalne i realne w złotych.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Rok</th>
+              <th scope="col">Kapitał</th>
+              <th scope="col">Wpłacone</th>
+              <th scope="col">Zysk</th>
+              <th scope="col">Podatek</th>
+              <th scope="col">Netto</th>
+              <th scope="col">Netto realnie</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SCENARIUSZE ============ -->
+  <section class="view" id="view-scenariusze" role="tabpanel" aria-labelledby="tab-scenariusze" tabindex="0" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>Trzy scenariusze</h2>
+        <div class="btn-row tight">
+          <button class="btn" id="btn-png-scen" type="button">Wykres PNG</button>
+        </div>
+      </div>
+      <div class="fields compact">
+        <div class="field">
+          <label for="in-spread">Rozrzut stóp</label>
+          <div class="input-row">
+            <input id="in-spread" type="number" inputmode="decimal" min="0" max="10" step="0.5" value="2">
+            <span class="unit">p.p.</span>
+          </div>
+          <p class="hint">Pesymistyczny = stopa bazowa − rozrzut, optymistyczny = + rozrzut.</p>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="chart-scen" height="280" role="img" aria-label="Wykres trzech scenariuszy kapitału realnego"></canvas>
+      </div>
+      <ul class="legend">
+        <li><span class="dot" style="background: var(--chart-4)"></span>Pesymistyczny</li>
+        <li><span class="dot" style="background: var(--chart-1)"></span>Bazowy</li>
+        <li><span class="dot" style="background: var(--chart-2)"></span>Optymistyczny</li>
+        <li><span class="dot" style="background: var(--warn)"></span>Cel</li>
+      </ul>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabela scenariuszy">
+        <table id="table-scen">
+          <caption>Porównanie scenariuszy: kapitał realny na koniec horyzontu.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Scenariusz</th>
+              <th scope="col">Stopa nom.</th>
+              <th scope="col">Stopa realna</th>
+              <th scope="col">Rok celu</th>
+              <th scope="col">Kapitał realnie</th>
+              <th scope="col">Podatek</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Monte Carlo</h2>
+        <div class="btn-row tight">
+          <button class="btn" id="btn-png-mc" type="button">Wykres PNG</button>
+        </div>
+      </div>
+      <div class="fields compact">
+        <div class="field">
+          <label for="in-paths">Liczba ścieżek</label>
+          <div class="input-row">
+            <input id="in-paths" type="number" inputmode="numeric" min="100" max="5000" step="100" value="1000">
+          </div>
+        </div>
+        <div class="field">
+          <label for="in-sigma">Zmienność roczna</label>
+          <div class="input-row">
+            <input id="in-sigma" type="number" inputmode="decimal" min="0" max="60" step="1" value="15">
+            <span class="unit">%</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="in-seed">Ziarno losowe</label>
+          <div class="input-row">
+            <input id="in-seed" type="number" inputmode="numeric" min="1" max="999999" step="1" value="42">
+          </div>
+          <p class="hint">To samo ziarno = identyczny wynik. Zmień, żeby zobaczyć inny przebieg.</p>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="chart-mc" height="280" role="img" aria-label="Wykres Monte Carlo: percentyle 10, 50 i 90 kapitału realnego"></canvas>
+      </div>
+      <ul class="legend">
+        <li><span class="dot band"></span>Przedział 10–90 percentyl</li>
+        <li><span class="dot" style="background: var(--chart-1)"></span>Mediana (50.)</li>
+        <li><span class="dot" style="background: var(--warn)"></span>Cel</li>
+      </ul>
+      <p class="hint" id="mc-summary">—</p>
+    </div>
+
+    <div class="card">
+      <h2>Zapisane scenariusze</h2>
+      <p class="hint">Zapis lokalny w tej przeglądarce (localStorage). Nic nie wychodzi z urządzenia.</p>
+      <div class="fields compact">
+        <div class="field">
+          <label for="in-scenName">Nazwa scenariusza</label>
+          <div class="input-row">
+            <input id="in-scenName" type="text" maxlength="40" placeholder="np. plan bazowy" autocomplete="off">
+          </div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-save" type="button">Zapisz bieżący</button>
+        <button class="btn" id="btn-clear" type="button">Wyczyść zapisane</button>
+      </div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Zapisane scenariusze">
+        <table id="table-saved">
+          <thead>
+            <tr>
+              <th scope="col">Nazwa</th>
+              <th scope="col">Zapisano</th>
+              <th scope="col">Akcje</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="hint" id="saved-empty">Brak zapisanych scenariuszy.</p>
+    </div>
+  </section>
+
+  <!-- ============ WYPŁATA ============ -->
+  <section class="view" id="view-wyplata" role="tabpanel" aria-labelledby="tab-wyplata" tabindex="0" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>Faza wypłaty</h2>
+        <div class="btn-row tight">
+          <button class="btn" id="btn-png-wyplata" type="button">Wykres PNG</button>
+        </div>
+      </div>
+      <div class="fields compact">
+        <div class="field">
+          <label for="in-payoutMonthly">Wypłata miesięczna</label>
+          <div class="input-row">
+            <input id="in-payoutMonthly" type="number" inputmode="decimal" min="0" max="200000" step="100" value="4000">
+            <span class="unit">zł dziś</span>
+          </div>
+          <input id="sl-payoutMonthly" class="slider" type="range" min="0" max="30000" step="100" value="4000" aria-label="Wypłata miesięczna — suwak">
+        </div>
+        <div class="field">
+          <label for="in-payoutYears">Horyzont wypłaty</label>
+          <div class="input-row">
+            <input id="in-payoutYears" type="number" inputmode="numeric" min="1" max="60" step="1" value="35">
+            <span class="unit">lat</span>
+          </div>
+        </div>
+      </div>
+      <p class="result-inline" id="payout-sentence">—</p>
+      <div class="chart-box">
+        <canvas id="chart-wyplata" height="280" role="img" aria-label="Wykres kapitału w fazie wypłaty"></canvas>
+      </div>
+      <ul class="legend">
+        <li><span class="dot" style="background: var(--chart-1)"></span>Kapitał realnie</li>
+        <li><span class="dot" style="background: var(--chart-3)"></span>Wypłacone narastająco</li>
+      </ul>
+      <h3>Wrażliwość na stopę realną</h3>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabela wrażliwości na stopę realną">
+        <table id="table-wyplata">
+          <caption>Ile lat wystarczy kapitał przy stałej wypłacie i różnych stopach realnych.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Stopa realna</th>
+              <th scope="col">Wystarczy na</th>
+              <th scope="col">Ocena</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </main>
+
+<footer>
+  <div class="disclaimer">
+    <strong>To symulacja, nie porada inwestycyjna.</strong> Model deterministyczny z wybraną przez Ciebie stopą zwrotu; rzeczywiste rynki dają wyniki inne niż średnia. Podatek liczony od zysku, IKE/IKZE w uproszczeniu — sprawdź limity i zasady dla swojego roku. Kalkulator nie zna Twojej sytuacji podatkowej.
+  </div>
+  <div class="foot-links">
+    <a href="https://github.com/Szkrobol/symulator-fire">Kod na GitHubie</a>
+    <a href="https://github.com/Szkrobol/symulator-fire/blob/main/BRIEF.md">Brief projektu</a>
+    <a href="https://github.com/Szkrobol/symulator-fire/blob/main/README.md">Jak liczy</a>
+  </div>
+  <span class="foot-note">Tymoteusz Szkrobol · statyczna strona, bez konta i bez backendu</span>
+</footer>
+
+<script type="module" src="src/ui.js"></script>
 </body>
 </html>
