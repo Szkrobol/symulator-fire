@@ -40,6 +40,16 @@ const state = {
   last: null,
 };
 
+/** Polska odmiana: 1 rok, 2-4 lata, 5+ lat (z wyjątkiem 12-14). */
+const latForm = (n) => {
+  const abs = Math.abs(Math.round(n));
+  if (abs === 1) return 'rok';
+  const last = abs % 10;
+  const tens = abs % 100;
+  if (last >= 2 && last <= 4 && !(tens >= 12 && tens <= 14)) return 'lata';
+  return 'lat';
+};
+
 const pct = (value, digits = 1) =>
   `${(value * 100).toLocaleString('pl-PL', { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`;
 
@@ -184,10 +194,10 @@ function renderKpis(data) {
     $('kpi-rok-note').textContent = 'kapitał pokrywa wydatki';
   } else if (summary.reachedYear === null) {
     setKpi('rok', 'poza horyzontem', 'bad');
-    $('kpi-rok-note').textContent = `cel nieosiągnięty w ${data.prepared.years} lat`;
+    $('kpi-rok-note').textContent = `cel nieosiągnięty w ${data.prepared.years} ${latForm(data.prepared.years)}`;
   } else {
     setKpi('rok', `${yearLabel(summary.reachedYear)}`, 'ok');
-    $('kpi-rok-note').textContent = `za ${summary.reachedYear} lat · kapitał ${formatPLN(summary.fireNumber)}`;
+    $('kpi-rok-note').textContent = `za ${summary.reachedYear} ${latForm(summary.reachedYear)} · kapitał ${formatPLN(summary.fireNumber)}`;
   }
 
   if (summary.reachedYear !== null) {
@@ -214,7 +224,7 @@ function renderSentence(data) {
 
   const parts = [];
   parts.push(
-    `Za ${prepared.years} lat kapitał to <strong>${formatPLN(summary.capitalNominal)}</strong> nominalnie, ` +
+    `Za ${prepared.years} ${latForm(prepared.years)} kapitał to <strong>${formatPLN(summary.capitalNominal)}</strong> nominalnie, ` +
       `czyli <strong>${formatPLN(summary.capitalNetReal)}</strong> po podatku i inflacji.`,
   );
 
@@ -223,7 +233,7 @@ function renderSentence(data) {
   } else if (summary.reachedYear !== null) {
     parts.push(
       `Cel <strong>${formatPLN(summary.fireNumber)}</strong> (${(summary.fireNumber / Math.max(1, prepared.expensesToday * 12)).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} lat dzisiejszych wydatków) ` +
-        `osiągasz w <strong>${yearLabel(summary.reachedYear)}</strong>, za ${summary.reachedYear} lat.`,
+        `osiągasz w <strong>${yearLabel(summary.reachedYear)}</strong>, za ${summary.reachedYear} ${latForm(summary.reachedYear)}.`,
     );
   } else {
     parts.push(
@@ -392,20 +402,20 @@ function renderPayout(data) {
   const rate = data.capitalForPayout > 0 ? (data.raw.payoutMonthly * 12) / data.capitalForPayout : 0;
   const lastsText =
     payout.depletedYear === null
-      ? `Kapitał wystarcza na całe ${prepared.payoutYears} lat.`
+      ? `Kapitał wystarcza na całe ${prepared.payoutYears} ${latForm(prepared.payoutYears)}.`
       : `Kapitał kończy się w ${payout.depletedYear}. roku wypłaty.`;
   sentence.innerHTML =
     `Start: <strong>${formatPLN(data.capitalForPayout)}</strong> realnie ` +
     `(${sim.summary.reachedYear !== null ? `kapitał z roku celu ${yearLabel(sim.summary.reachedYear)}` : 'kapitał po horyzoncie'}). ` +
     `Wypłata ${formatPLN(data.raw.payoutMonthly)} miesięcznie to ${pct(rate, 1)} kapitału rocznie. ${lastsText} ` +
-    `Najwyższa wypłata, która przetrwa ${prepared.payoutYears} lat: <strong>${formatPLN(payout.sustainableMonthly)}</strong> ` +
+    `Najwyższa wypłata, która przetrwa ${prepared.payoutYears} ${latForm(prepared.payoutYears)}: <strong>${formatPLN(payout.sustainableMonthly)}</strong> ` +
     `miesięcznie (${pct(payout.sustainableRate, 1)} kapitału).`;
 
   const body = $('table-wyplata').querySelector('tbody');
   const fragment = document.createDocumentFragment();
   for (const row of data.sensitivity) {
     const tr = document.createElement('tr');
-    const lasts = row.lasts === Infinity ? 'bez końca' : `${row.lasts} lat`;
+    const lasts = row.lasts === Infinity ? 'bez końca' : `${row.lasts} ${latForm(row.lasts)}`;
     const ocena =
       row.lasts === Infinity || row.lasts >= prepared.payoutYears
         ? 'wystarczy'
