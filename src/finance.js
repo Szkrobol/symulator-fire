@@ -19,9 +19,9 @@ export const LIMIT_IKZE_2026 = 11304;
 
 export const DOMYSLNE = Object.freeze({
   capitalStart: 50000,
-  monthly: 2000,
+  monthly: 3000,
   monthlyGrowth: 0.03,
-  years: 20,
+  years: 25,
   returnMode: 'nominal',
   annualReturn: 0.06,
   inflation: 0.025,
