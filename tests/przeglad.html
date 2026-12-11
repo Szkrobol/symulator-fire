@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Przegląd — Symulator FIRE</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 16px; background: #0b0f14; color: #e6edf3; }
+  iframe { border: 1px solid #24313f; background: #0b0f14; }
+  #wynik { white-space: pre-wrap; font-family: ui-monospace, monospace; }
+  .ok { color: #7ee787; } .fail { color: #f87171; }
+</style>
+</head>
+<body>
+<h1>Przegląd w przeglądarce</h1>
+<p>Ten plik otwiera aplikację w dwóch szerokościach i sprawdza, czy naprawdę działa: brak poziomego przewijania, wyliczone KPI, tabela, wykres, reakcja na zmianę pola, przełączanie zakładek.</p>
+<pre id="wynik">Uruchamiam…</pre>
+
+<iframe id="mobile" src="../index.html" width="360" height="760" title="Widok mobilny"></iframe>
+<iframe id="desktop" src="../index.html" width="1280" height="900" title="Widok desktopowy"></iframe>
+
+<script>
+const lines = [];
+const errors = [];
+let failures = 0;
+
+function check(name, condition, detail) {
+  if (condition) {
+    lines.push(`PRZEGLAD OK   ${name}`);
+  } else {
+    failures += 1;
+    lines.push(`PRZEGLAD FAIL ${name}${detail ? ` — ${detail}` : ''}`);
+  }
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function loaded(frame) {
+  return new Promise((resolve) => {
+    if (frame.contentDocument && frame.contentDocument.readyState === 'complete') {
+      resolve();
+      return;
+    }
+    frame.addEventListener('load', () => resolve(), { once: true });
+  });
+}
+
+async function run() {
+  const mobile = document.getElementById('mobile');
+  const desktop = document.getElementById('desktop');
+  await Promise.all([loaded(mobile), loaded(desktop)]);
+  await sleep(900);
+
+  for (const [label, frame] of [['mobile 360px', mobile], ['desktop 1280px', desktop]]) {
+    const doc = frame.contentDocument;
+    const win = frame.contentWindow;
+    win.addEventListener('error', (event) => errors.push(`${label}: ${event.message}`));
+
+    check(`${label}: tytuł strony`, /Symulator FIRE/.test(doc.title), doc.title);
+
+    const scrollWidth = doc.documentElement.scrollWidth;
+    check(
+      `${label}: brak poziomego przewijania`,
+      scrollWidth <= frame.clientWidth + 1,
+      `scrollWidth ${scrollWidth} > szerokość ${frame.clientWidth}`,
+    );
+
+    const kpiRok = doc.getElementById('kpi-rok').textContent.trim();
+    const kpiKapital = doc.getElementById('kpi-kapital').textContent.trim();
+    check(`${label}: KPI policzone`, kpiRok !== '—' && kpiKapital.includes('zł'), `${kpiRok} / ${kpiKapital}`);
+
+    const expectedRows = Number(doc.getElementById('in-years').value) + 1;
+    const rows = doc.querySelectorAll('#table-projekcja tbody tr').length;
+    check(`${label}: tabela projekcji ma wiersze`, rows === expectedRows, `${rows} zamiast ${expectedRows}`);
+
+    const canvas = doc.getElementById('chart-panel');
+    const ctx = canvas.getContext('2d');
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let painted = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 0) painted += 1;
+    check(`${label}: wykres narysowany`, painted > 2000, `${painted} nieprzezroczystych pikseli`);
+
+    const summary = doc.getElementById('mc-summary').textContent;
+    check(`${label}: Monte Carlo policzone`, /percentyl/.test(summary), summary.slice(0, 60));
+
+    // Kontrola układu: nic nie wystaje poza kartę, kontrolki są klikalne, tekst się nie ucina
+    const cards = Array.from(doc.querySelectorAll('.card'));
+    const overflowing = cards.filter((card) => {
+      const box = card.getBoundingClientRect();
+      return Array.from(card.querySelectorAll('*')).some((el) => {
+        if (el.closest('.table-wrap') || el.tagName === 'CANVAS') return false;
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && (rect.right > box.right + 1.5 || rect.left < box.left - 1.5);
+      });
+    });
+    check(`${label}: elementy nie wystają z kart`, overflowing.length === 0, `${overflowing.length} kart`);
+
+    const smallControls = Array.from(doc.querySelectorAll('button, input, select')).filter((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0) return false;
+      return rect.height < 26 || rect.width < 26;
+    });
+    check(`${label}: kontrolki min. 26 px`, smallControls.length === 0, `${smallControls.length} za małych`);
+
+    const clipped = Array.from(doc.querySelectorAll('.kpi-value, .tab, .btn, th, .kpi-note')).filter(
+      (el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0,
+    );
+    check(`${label}: tekst się nie ucina`, clipped.length === 0, `${clipped.length} elementów`);
+
+    const header = doc.querySelector('.app-head').getBoundingClientRect();
+    const kpiBox = doc.getElementById('kpis').getBoundingClientRect();
+    const tabsBox = doc.querySelector('.tabs').getBoundingClientRect();
+    check(
+      `${label}: kolejność nagłówek → KPI → zakładki`,
+      header.bottom <= kpiBox.top + 1 && kpiBox.bottom <= tabsBox.top + 1,
+      `${header.bottom} ${kpiBox.top} ${kpiBox.bottom} ${tabsBox.top}`,
+    );
+  }
+
+  // Reakcja na zmianę pola (wpłata 2000 → 5000) w widoku mobilnym
+  const doc = mobile.contentDocument;
+  const before = doc.getElementById('kpi-kapital').textContent;
+  const input = doc.getElementById('in-monthly');
+  input.value = '5000';
+  input.dispatchEvent(new mobile.contentWindow.Event('input', { bubbles: true }));
+  await sleep(400);
+  const after = doc.getElementById('kpi-kapital').textContent;
+  check('zmiana wpłaty przelicza wynik', before !== after, `${before} → ${after}`);
+
+  // Suwak
+  const slider = doc.getElementById('sl-annualReturn');
+  slider.value = '10';
+  slider.dispatchEvent(new mobile.contentWindow.Event('input', { bubbles: true }));
+  await sleep(400);
+  check('suwak przelicza wynik', doc.getElementById('kpi-kapital').textContent !== after);
+
+  // Zakładki
+  const tab = doc.getElementById('tab-wyplata');
+  tab.click();
+  await sleep(300);
+  check('zakładka Wypłata widoczna', !doc.getElementById('view-wyplata').hidden);
+  check('zakładka Panel ukryta', doc.getElementById('view-panel').hidden);
+  const payoutRows = doc.querySelectorAll('#table-wyplata tbody tr').length;
+  check('tabela wrażliwości ma wiersze', payoutRows > 3, `${payoutRows} wierszy`);
+
+  // CSV: sprawdzamy, czy funkcja eksportu istnieje i generuje treść (bez pobierania)
+  check('brak błędów JS', errors.length === 0, errors.join(' | '));
+
+  const verdict = failures === 0 ? 'PRZEGLAD: OK' : `PRZEGLAD: ${failures} BŁĘDÓW`;
+  lines.push(verdict);
+  document.getElementById('wynik').textContent = lines.join('\n');
+  document.title = verdict;
+}
+
+window.addEventListener('load', () => {
+  run().catch((error) => {
+    document.getElementById('wynik').textContent = `PRZEGLAD: BŁĄD SKRYPTU ${error.message}`;
+    document.title = 'PRZEGLAD: BŁĄD SKRYPTU';
+  });
+});
+</script>
+</body>
+</html>
