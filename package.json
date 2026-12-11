@@ -1,0 +1,12 @@
+{
+  "name": "symulator-fire",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Symulator niezależności finansowej: projekcje kapitału, inflacja, podatek Belki, IKE/IKZE, faza wypłaty.",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/run.js",
+    "start": "python3 -m http.server 8080"
+  },
+  "license": "MIT"
+}
